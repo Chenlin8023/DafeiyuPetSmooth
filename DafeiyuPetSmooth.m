@@ -1,10 +1,10 @@
 //
-//  DafeiyuPetSmooth.m — 伴随 hook（com.minis.dafeiyupet 120Hz 显示链快赢验证）
+//  DafeiyuPetSmooth.m — 伴随 hook（com.minis.dafeiyupet 60Hz 显示链封顶）
 //
-//  目标：把 DafeiyuPet 的 CADisplayLink 从 30Hz 抬到 120Hz（ProMotion），
-//        验证拖拽/甩抛跟手度与动画节奏改善（只改显示链这一个变量，不动素材）。
-//  实测：60Hz 下动画抖动消失但拖拽仍不如系统（系统图标拖拽跑 120Hz）；
-//        抬到 120 对齐 ProMotion，跟手度才能逼近系统。
+//  目标：把 DafeiyuPet 的 CADisplayLink 从 30Hz 抬到 60Hz（封顶）。
+//        定案：60Hz 足够，且兼容基础机型（非 ProMotion 最高只有 60），不再冲 120。
+//  实测：30→60 消除 12fps 帧不均匀量化抖动；120 需 preferredFrameRateRange、
+//        仅 ProMotion 受益且费电，故收敛到 60 封顶。
 //
 //  方法：纯 ObjC runtime，不 swizzle、不依赖 substrate 符号、无块、无自有类。
 //        poll [DFYHost shared]->pet->link 拿到 CADisplayLink，
@@ -26,7 +26,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-#define kTargetFPS 120
+#define kTargetFPS 60
 #define kStatusPath @"/var/mobile/Library/Preferences/.dafeiyupetsmooth.status"
 
 static BOOL dsm_applied_once = NO;
@@ -56,23 +56,16 @@ static void dsm_apply(void) {
         return;
     }
 
-    // ProMotion 解锁：旧接口 setPreferredFramesPerSecond:120 在 120Hz 屏上被系统封顶 60，
-    // 必须用 preferredFrameRateRange（iOS 15+）才能真正跑到 120。
-    CAFrameRateRange range  = CAFrameRateRangeMake(1.0f, (float)kTargetFPS, (float)kTargetFPS);
-    CAFrameRateRange before = link.preferredFrameRateRange;
-
-    if (before.maximum < (float)kTargetFPS) {
-        link.preferredFrameRateRange = range;         // 主：解锁 ProMotion 到 120
-        link.preferredFramesPerSecond = kTargetFPS;   // 副：非 ProMotion 兜底（本机无效但无害）
+    // 封顶 60Hz：兼容基础机型（非 ProMotion 最高 60），ProMotion 上也一致省电。
+    if (link.preferredFramesPerSecond != kTargetFPS) {
+        link.preferredFramesPerSecond = kTargetFPS;
         if (!dsm_applied_once) {
             dsm_applied_once = YES;
-            dsm_status([NSString stringWithFormat:
-                @"applied: preferredFrameRateRange max %.0f -> %d Hz",
-                before.maximum, (int)kTargetFPS]);
+            dsm_status([NSString stringWithFormat:@"applied: display link -> %d Hz (capped)", (int)kTargetFPS]);
         }
     }
 
-    // 复检：pet 视图/显示链被重建（换肤/重进）后重新抬到 120。
+    // 复检：pet 视图/显示链被重建（换肤/重进）后重新抬到 60。
     dsm_schedule(5.0);
 }
 
