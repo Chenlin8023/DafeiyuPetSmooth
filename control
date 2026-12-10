@@ -1,8 +1,8 @@
 Package: com.chenlin8023.dafeiyupetsmooth
-Name: 大肥鱼桌宠 60Hz
+Name: 大肥鱼桌宠 120Hz
 Version: 0.1.0-1
 Architecture: iphoneos-arm64e
-Description: 伴随 hook：把 com.minis.dafeiyupet 的 CADisplayLink 从 30Hz 抬到 60Hz，验证拖拽/甩抛跟手度与动画节奏改善。需先装原包（Minis 大肥鱼桌宠）。
+Description: 伴随 hook：把 com.minis.dafeiyupet 的 CADisplayLink 从 30Hz 抬到 120Hz（ProMotion），验证拖拽/甩抛跟手度与动画节奏改善。需先装原包（Minis 大肥鱼桌宠）。
 Maintainer: Chenlin8023
 Author: Chenlin8023
 Section: Tweaks

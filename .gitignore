@@ -1,5 +1,7 @@
 .theos/
 packages/
 obj/
+_ci/
+_pkg/
 .DS_Store
 *.log

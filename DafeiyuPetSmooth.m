@@ -1,12 +1,14 @@
 //
-//  DafeiyuPetSmooth.m — 伴随 hook（com.minis.dafeiyupet 60Hz 显示链快赢验证）
+//  DafeiyuPetSmooth.m — 伴随 hook（com.minis.dafeiyupet 120Hz 显示链快赢验证）
 //
-//  目标：把 DafeiyuPet 的 CADisplayLink 从 30Hz 抬到 60Hz，
+//  目标：把 DafeiyuPet 的 CADisplayLink 从 30Hz 抬到 120Hz（ProMotion），
 //        验证拖拽/甩抛跟手度与动画节奏改善（只改显示链这一个变量，不动素材）。
+//  实测：60Hz 下动画抖动消失但拖拽仍不如系统（系统图标拖拽跑 120Hz）；
+//        抬到 120 对齐 ProMotion，跟手度才能逼近系统。
 //
 //  方法：纯 ObjC runtime，不 swizzle、不依赖 substrate 符号、无块、无自有类。
 //        poll [DFYHost shared]->pet->link 拿到 CADisplayLink，
-//        setPreferredFramesPerSecond:60，之后每 5s 复检一次（防 pet 视图重建后回落）。
+//        setPreferredFramesPerSecond:120，之后每 5s 复检一次（防 pet 视图重建后回落）。
 //
 //  还原依据（analysis/minis-dafeiyupet-172/work/decompiled.c）：
 //    -[DFYPetView initWithFrame:] @0x041f9c 内
@@ -23,7 +25,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 
-#define kTargetFPS 60
+#define kTargetFPS 120
 #define kStatusPath @"/var/mobile/Library/Preferences/.dafeiyupetsmooth.status"
 
 static BOOL dsm_applied_once = NO;
@@ -66,7 +68,7 @@ static void dsm_apply(void) {
         }
     }
 
-    // 复检：pet 视图/显示链被重建（换肤/重进）后重新抬到 60。
+    // 复检：pet 视图/显示链被重建（换肤/重进）后重新抬到 120。
     dsm_schedule(5.0);
 }
 
