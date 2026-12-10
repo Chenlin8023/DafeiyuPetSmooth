@@ -1,0 +1,8 @@
+# 强制 LF：避免 Windows CRLF 污染 control/Makefile，导致 CI/打包出的 deb 元信息换行错乱。
+* text=auto
+*.m text eol=lf
+*.plist text eol=lf
+Makefile text eol=lf
+control text eol=lf
+*.yml text eol=lf
+*.md text eol=lf

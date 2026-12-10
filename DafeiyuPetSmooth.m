@@ -1,0 +1,77 @@
+//
+//  DafeiyuPetSmooth.m — 伴随 hook（com.minis.dafeiyupet 60Hz 显示链快赢验证）
+//
+//  目标：把 DafeiyuPet 的 CADisplayLink 从 30Hz 抬到 60Hz，
+//        验证拖拽/甩抛跟手度与动画节奏改善（只改显示链这一个变量，不动素材）。
+//
+//  方法：纯 ObjC runtime，不 swizzle、不依赖 substrate 符号、无块、无自有类。
+//        poll [DFYHost shared]->pet->link 拿到 CADisplayLink，
+//        setPreferredFramesPerSecond:60，之后每 5s 复检一次（防 pet 视图重建后回落）。
+//
+//  还原依据（analysis/minis-dafeiyupet-172/work/decompiled.c）：
+//    -[DFYPetView initWithFrame:] @0x041f9c 内
+//      objc_stub::setPreferredFramesPerSecond_(link, …, 0x1e /*30Hz*/)  —— decompiled.c:41060
+//    -[DFYHost shared]   @0x0359c4   （类方法，返回单例）
+//    -[DFYHost pet]      @0x03cb3c   （返回 DFYPetView 实例）
+//    -[DFYPetView link]  @0x048b98   （返回 CADisplayLink）
+//
+//  自证：成功抬频后写 /var/mobile/Library/Preferences/.dafeiyupetsmooth.status
+//        并打一条 NSLog；找不到 DFYHost/link 时静默 1s 重试（不刷日志）。
+
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+#define kTargetFPS 60
+#define kStatusPath @"/var/mobile/Library/Preferences/.dafeiyupetsmooth.status"
+
+static BOOL dsm_applied_once = NO;
+
+static void dsm_status(NSString *s) {
+    [s writeToFile:kStatusPath atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    NSLog(@"[DafeiyuPetSmooth] %@", s);
+}
+
+static void dsm_apply(void);
+
+static void dsm_schedule(double delay) {
+    // dispatch_after_f：用函数指针，不用 block，规避 arm64e 的 block isa PAC 代码生成。
+    dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                     dispatch_get_main_queue(), NULL, (dispatch_function_t)dsm_apply);
+}
+
+static void dsm_apply(void) {
+    Class hostCls = objc_getClass("DFYHost");
+    id host = hostCls ? ((id (*)(id, SEL))objc_msgSend)((id)hostCls, sel_registerName("shared")) : nil;
+    id pet  = host    ? ((id (*)(id, SEL))objc_msgSend)(host, sel_registerName("pet"))  : nil;
+    id link = pet     ? ((id (*)(id, SEL))objc_msgSend)(pet,  sel_registerName("link")) : nil;
+
+    if (!link) {
+        // DFYHost / pet 启动晚于本层，1s 后重试（不落盘，避免刷日志）。
+        dsm_schedule(1.0);
+        return;
+    }
+
+    SEL getter = sel_registerName("preferredFramesPerSecond");
+    SEL setter = sel_registerName("setPreferredFramesPerSecond:");
+    NSInteger cur = ((NSInteger (*)(id, SEL))objc_msgSend)(link, getter);
+
+    if (cur > 0 && cur < (NSInteger)kTargetFPS) {
+        ((void (*)(id, SEL, NSInteger))objc_msgSend)(link, setter, (NSInteger)kTargetFPS);
+        if (!dsm_applied_once) {
+            dsm_applied_once = YES;
+            NSInteger now = ((NSInteger (*)(id, SEL))objc_msgSend)(link, getter);
+            dsm_status([NSString stringWithFormat:@"applied: display link %ld -> %ld Hz", (long)cur, (long)now]);
+        }
+    }
+
+    // 复检：pet 视图/显示链被重建（换肤/重进）后重新抬到 60。
+    dsm_schedule(5.0);
+}
+
+__attribute__((constructor))
+static void dsm_init(void) {
+    dsm_status(@"loaded: waiting for DFYHost");
+    dsm_schedule(0.5);
+}
