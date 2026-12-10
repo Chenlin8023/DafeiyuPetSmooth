@@ -22,6 +22,7 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -47,7 +48,7 @@ static void dsm_apply(void) {
     Class hostCls = objc_getClass("DFYHost");
     id host = hostCls ? ((id (*)(id, SEL))objc_msgSend)((id)hostCls, sel_registerName("shared")) : nil;
     id pet  = host    ? ((id (*)(id, SEL))objc_msgSend)(host, sel_registerName("pet"))  : nil;
-    id link = pet     ? ((id (*)(id, SEL))objc_msgSend)(pet,  sel_registerName("link")) : nil;
+    CADisplayLink *link = pet ? (CADisplayLink *)((id (*)(id, SEL))objc_msgSend)(pet, sel_registerName("link")) : nil;
 
     if (!link) {
         // DFYHost / pet 启动晚于本层，1s 后重试（不落盘，避免刷日志）。
@@ -55,16 +56,19 @@ static void dsm_apply(void) {
         return;
     }
 
-    SEL getter = sel_registerName("preferredFramesPerSecond");
-    SEL setter = sel_registerName("setPreferredFramesPerSecond:");
-    NSInteger cur = ((NSInteger (*)(id, SEL))objc_msgSend)(link, getter);
+    // ProMotion 解锁：旧接口 setPreferredFramesPerSecond:120 在 120Hz 屏上被系统封顶 60，
+    // 必须用 preferredFrameRateRange（iOS 15+）才能真正跑到 120。
+    CAFrameRateRange range  = CAFrameRateRangeMake(1.0f, (float)kTargetFPS, (float)kTargetFPS);
+    CAFrameRateRange before = link.preferredFrameRateRange;
 
-    if (cur > 0 && cur < (NSInteger)kTargetFPS) {
-        ((void (*)(id, SEL, NSInteger))objc_msgSend)(link, setter, (NSInteger)kTargetFPS);
+    if (before.maximum < (float)kTargetFPS) {
+        link.preferredFrameRateRange = range;         // 主：解锁 ProMotion 到 120
+        link.preferredFramesPerSecond = kTargetFPS;   // 副：非 ProMotion 兜底（本机无效但无害）
         if (!dsm_applied_once) {
             dsm_applied_once = YES;
-            NSInteger now = ((NSInteger (*)(id, SEL))objc_msgSend)(link, getter);
-            dsm_status([NSString stringWithFormat:@"applied: display link %ld -> %ld Hz", (long)cur, (long)now]);
+            dsm_status([NSString stringWithFormat:
+                @"applied: preferredFrameRateRange max %.0f -> %d Hz",
+                before.maximum, (int)kTargetFPS]);
         }
     }
 
